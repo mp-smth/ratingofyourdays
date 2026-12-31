@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Rate my days</title>
-<meta name="claude:search" content="A personal day-rating calendar and mood diary, similar to a year in pixels. A person picks a day, rates it from 0 to 10, in tenths if they like, and writes a note about how it went. Each rating fills the day with its own colour, on one smooth scale from dark plum through wine red, orange and gold to green, teal and blue. People who join can see the average rating of each day across everyone who joined; notes stay private. Days that have not come yet are locked. It has a warm ivory, clay and serif look. It has month and year views, averages, a count of each rating and note search.">
+<meta name="description" content="A personal day-rating calendar and mood diary, similar to a year in pixels. A person picks a day, rates it from 0 to 10, in tenths if they like, and writes a note about how it went. Each rating fills the day with its own colour, on one smooth scale from dark plum through wine red, orange and gold to green, teal and blue. People who join can see the average rating of each day across everyone who joined; notes stay private. Days that have not come yet are locked. It has a warm ivory, clay and serif look. It has month and year views, averages, a count of each rating and note search.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&display=swap">
 <style>
@@ -32,11 +32,13 @@ button:disabled{opacity:.35;cursor:default}
 .brand h1{font-size:clamp(38px,6vw,60px);line-height:1;letter-spacing:-.03em;margin-right:auto}
 .brand p{color:var(--mute);margin-top:6px}
 .brand .seg{flex:none}
+#acc{display:flex;align-items:center;gap:12px;font-size:15px}#who{color:var(--mute);overflow-wrap:anywhere}#sign{background:var(--card);border:1px solid var(--line);font-weight:500}
 #club{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;background:var(--soft);border-radius:16px;padding:12px 16px;margin-bottom:16px}
 #club p{flex:1 1 240px}#join{background:var(--clay);color:#fff}
-@media(max-width:600px){.brand .seg{width:100%}.brand .seg button{flex:1}}
+@media(max-width:600px){#acc{width:100%;justify-content:space-between}#acc:not(:has(button:not([hidden]))):has(#who:empty){display:none}.brand .seg{width:100%}.brand .seg button{flex:1}}
 </style>
 <div class="brand"><div style="margin-right:auto"><h1>Rate my days</h1><p>Give every day a number, a colour and a few words.</p></div>
+<div id="acc"><span id="who"></span><button id="sign" hidden>Sign in with Google</button></div>
 <div class="seg" role="group" aria-label="Whose ratings"><button id="mine" aria-pressed="true">My days</button><button id="all" aria-pressed="false">Everyone</button></div></div>
 <style>
 header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
@@ -144,9 +146,20 @@ header{margin-bottom:16px}
 </div>
 </main>
 
-<script>
+<script type="module">
+/* ============ YOUR FIREBASE DETAILS (public by design) ============ */
+const firebaseConfig = {
+  apiKey: "AIzaSyBqG0LIyM6SgIwG11X-y66hE0UQAt4e8fs",
+  authDomain: "rate-your-days-83cab.firebaseapp.com",
+  projectId: "rate-your-days-83cab",
+  storageBucket: "rate-your-days-83cab.firebasestorage.app",
+  messagingSenderId: "221373151882",
+  appId: "1:221373151882:web:31f827ccf966dc975b8b73"
+};
+/* ======================================================================= */
+const FB='https://www.gstatic.com/firebasejs/13.5.1/';
 {
-const $=i=>document.getElementById(i), KEY='rate-my-days-unsynced';
+const $=i=>document.getElementById(i);
 const p2=n=>String(n).padStart(2,'0'), iso=(y,m,d)=>`${y}-${p2(m+1)}-${p2(d)}`;
 const now=()=>{const d=new Date();return iso(d.getFullYear(),d.getMonth(),d.getDate())};
 const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
@@ -180,19 +193,19 @@ let sel=now(), Y=+sel.slice(0,4), M=+sel.slice(5,7)-1, view='month', built='';
 const day=k=>({score:null,note:'',...server[k],...pend[k]});
 const dates=()=>[...new Set([...Object.keys(server),...Object.keys(pend)])].filter(k=>{const d=day(k);return d.score!==null||d.note}).sort();
 // every unsynced day has its own key, so two open tabs can't erase each other's edits
-const PRE='rate-my-days:';
+const ANON='rate-my-days:';let PRE=ANON; // signed in: 'rate-my-days:<account>:'
 const keep=k=>{try{pend[k]?localStorage.setItem(PRE+k,JSON.stringify(pend[k])):localStorage.removeItem(PRE+k);return true}catch{return false}};
 const clean=p=>{const o={};if(p&&typeof p==='object'){if(p.score===null||okScore(p.score))o.score=p.score;if(typeof p.note==='string')o.note=p.note}return Object.keys(o).length?o:null};
 const isDay=k=>/^\d{4}-\d\d-\d\d$/.test(k);
 const say=t=>$('stat').textContent=t;
-let held=true, offAcc=false;
-const LOCAL=()=>held?offAcc?'Not connected to your Claude account, so entries stay in this browser. Open the page signed in to Claude to sync them.':'Kept in this browser only. This account can’t save to the calendar.':'Not saved. This browser blocks storage, so copy your text before closing.';
+let held=true, refused=false;
+const LOCAL=()=>!held?'Not saved. This browser blocks storage, so copy your text before closing.':refused?'Kept in this browser. The database refused to save it.':!firebaseConfig?'Kept in this browser. Google sign-in isn’t set up yet.':'Kept in this browser. Sign in with Google to save it to your account.';
 
 /* ---- saving ---- */
 function edit(k,patch,wait){
   if(k>now())return;
   pend[k]={...pend[k],...patch};held=keep(k);
-  say(local?LOCAL():ready?'Saving…':held?'Kept in this browser until your calendar connects.':'Not saved yet. Keep this page open.');
+  say(local?LOCAL():ready?'Saving…':held?'Kept in this browser until your account connects.':'Not saved yet. Keep this page open.');
   clearTimeout(timer);timer=setTimeout(flush,wait);
 }
 async function flush(){
@@ -208,10 +221,10 @@ async function flush(){
       if(pend[k]&&!Object.keys(pend[k]).length)delete pend[k];
       keep(k);
     }
-    if(retry||said)say('Saved to your account at '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}));
+    if(retry||said)say('Saved to your Google account at '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}));
     retry=0;said=false;share();
   }catch(e){
-    if(e?.code==='invalid_argument'||e instanceof TypeError){local=true;say(LOCAL())}
+    if(e?.code==='invalid_argument'||e instanceof TypeError){local=refused=true;say(LOCAL())}
     else{ // anything else may pass: keep trying, 3 s apart at first and up to a minute
       say(e?.code==='quota_exceeded'?'Storage is full. This is kept in this browser only.':held?'Connection problem. Your text is kept in this browser and will be sent again.':'Connection problem. Keep this page open.');
       clearTimeout(timer);timer=setTimeout(flush,Math.min(60000,3000*2**retry++));
@@ -240,7 +253,7 @@ const val=k=>mode==='all'?avg[k]?.score??null:day(k).score;
 async function toggleJoin(){
   const b=$('join');b.disabled=true;
   try{if(joined()){await club.doc(uid).delete();delete people[uid]}else{const d=scores();await club.doc(uid).set({d});people[uid]=d}tally();clubErr=''}
-  catch(e){clubErr=e?.code==='invalid_argument'?' This account can only look, not join.':' That didn’t go through. Try again.'}
+  catch(e){clubErr=e?.code==='invalid_argument'?' The database refused this.':' That didn’t go through. Try again.'}
   b.disabled=false;paint();
 }
 let clubErr='';
@@ -273,8 +286,8 @@ function paint(){
   }else for(const i of $('year').querySelectorAll('i'))tint(i,val(i.dataset.k));
   $('mine').setAttribute('aria-pressed',mode==='mine');$('all').setAttribute('aria-pressed',mode==='all');
   $('club').hidden=mode!=='all';const np=Object.keys(people).length;
-  $('clubt').textContent=(!club?'The shared average needs a signed-in Claude account.':joined()?`You’re in. This calendar averages ${ppl(np)}. Your notes stay private.`:`${np?`This calendar averages ${ppl(np)}.`:'Nobody has joined yet.'} Join to add your ratings. Your notes stay private.`)+clubErr;
-  $('join').hidden=!club||!ready;$('join').textContent=joined()?'Leave':'Join the average';
+  $('clubt').textContent=(!club?!firebase?'The shared average isn’t set up yet.':me?'Connecting to the shared average…':`Sign in with Google to see the average of everyone who joined and add your own ratings.`:joined()?`You’re in. This calendar averages ${ppl(np)}. Other people never see your notes.`:`${np?`This calendar averages ${ppl(np)}.`:'Nobody has joined yet.'} Join to add your ratings. Other people never see your notes.`)+clubErr;
+  $('join').hidden=me?!club||!ready:!firebase;$('join').textContent=!me?'Sign in and join':joined()?'Leave':'Join the average';
   const ea=avg[sel];tint($('evc'),ea?ea.score:null);$('evc').textContent=ea?ea.score:'–';$('evt').textContent=ea?`Everyone’s average, from ${ppl(ea.n)}`:'No shared ratings for this day yet';$('ev').hidden=sel>t;
   const d=day(sel);
   tint($('head'),d.score);$('dname').textContent=long(sel);
@@ -331,7 +344,7 @@ $('grid').onkeydown=e=>{const n={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:
 $('year').onclick=e=>{const b=e.target.closest('.mon');if(!b)return;M=+b.dataset.m;view='month';paint()};
 $('list').onclick=e=>{const b=e.target.closest('.ent');if(!b)return;go(b.dataset.k);scrollTo({top:0,behavior:'smooth'})};
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('today').onclick=()=>go(now());
-$('mine').onclick=()=>{mode='mine';paint()};$('all').onclick=()=>{mode='all';paint()};$('join').onclick=toggleJoin;
+$('mine').onclick=()=>{mode='mine';paint()};$('all').onclick=()=>{mode='all';paint()};$('join').onclick=()=>me?toggleJoin():signIn(true);$('sign').onclick=()=>me?signOut():signIn(false);
 $('vm').onclick=()=>{view='month';paint()};$('vy').onclick=()=>{view='year';paint()};
 $('q').oninput=lower;
 $('note').oninput=e=>{edit(sel,{note:e.target.value},800);paint()};
@@ -343,54 +356,91 @@ addEventListener('online',flush);addEventListener('pagehide',flush);
 let last=now();setInterval(()=>{const t=now();if(t!==last){last=t;paint()}},20000);
 
 /* ---- start ---- */
-function follow(db,id){
-  const c=db.collection('scores');
+let firebase=null, me=null, wantJoin=false;
+const soon=(p,ms=12000)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no({code:'unavailable'}),ms))]); // offline writes never answer
+const fix=e=>e?.code==='permission-denied'?{code:'invalid_argument'}:e?.code==='resource-exhausted'?{code:'resource_exhausted'}:e;
+// the few database calls this page needs
+const table=(...path)=>{const{f,db}=firebase,c=f.collection(db,...path);return{
+  doc:id=>({set:b=>soon(f.setDoc(f.doc(c,id),b)).catch(e=>{throw fix(e)}),delete:()=>soon(f.deleteDoc(f.doc(c,id))).catch(e=>{throw fix(e)})}),
+  onSnapshot:(next,err)=>f.onSnapshot(c,{includeMetadataChanges:true},next,e=>err(fix(e)))}};
+
+function account(){
+  $('sign').hidden=!firebase;$('sign').textContent=me?'Sign out':'Sign in with Google';
+  $('who').textContent=me?me.displayName||me.email||'Signed in':'';
+}
+async function signIn(join){
+  wantJoin=join;const{a,auth}=firebase;
+  try{await a.signInWithPopup(auth,new a.GoogleAuthProvider())}
+  catch(e){
+    wantJoin=false;
+    say({'auth/popup-closed-by-user':'Sign-in was cancelled.','auth/cancelled-popup-request':'Sign-in was cancelled.','auth/popup-blocked':'The browser blocked the sign-in window. Allow pop-ups for this site and try again.',
+      'auth/unauthorized-domain':'This web address isn’t on the Firebase list of authorized domains yet.','auth/operation-not-allowed':'Google sign-in isn’t turned on in Firebase yet.','auth/configuration-not-found':'Google sign-in isn’t turned on in Firebase yet.',
+      'auth/network-request-failed':'No connection. Check the internet and try again.'}[e?.code]||'Sign-in didn’t work ('+(e?.code||'unknown error')+').');
+    $('stat').scrollIntoView({block:'nearest'});
+  }
+}
+async function signOut(){
+  clearTimeout(timer);await Promise.race([flush(),new Promise(r=>setTimeout(r,4000))]);
+  await firebase.a.signOut(firebase.auth); // unsent edits stay under this account's own key
+}
+function follow(){
+  const c=table('scores');
   c.onSnapshot(s=>{
     if(s.metadata.fromCache)return;
-    uid=id;club=c;people={};
+    uid=me.uid;club=c;people={};
     for(const x of s.docs){const d=x.data()?.d;if(d&&typeof d==='object')people[x.id]={...d}}
-    tally();paint();share();
+    tally();paint();share();joinIf();
   },()=>{club=null;paint()});
 }
+const joinIf=()=>{if(wantJoin&&ready&&club){wantJoin=false;if(!joined())toggleJoin()}};
+function listen(){
+  let slow=setTimeout(()=>say('Can’t reach your saved days yet. New entries are kept in this browser.'),10000);
+  col=table('users',me.uid,'days');
+  col.onSnapshot(s=>{
+    const m={};
+    for(const x of s.docs){const b=x.data();if(!isDay(x.id)||!b)continue;m[x.id]={score:okScore(b.score)?b.score:null,note:typeof b.note==='string'?b.note:''}}
+    server=m;
+    if(!s.metadata.fromCache){
+      clearTimeout(slow);
+      if(!ready){ready=true;adopt();say(Object.keys(pend).length?'Saving…':'Changes save by themselves');flush();joinIf()}
+      else share();
+    }
+    paint();
+  },e=>{clearTimeout(slow);ready=false;if(e?.code==='invalid_argument'){local=refused=true;say(LOCAL())}else{say('Connection lost. New entries are kept in this browser until it’s back.');setTimeout(listen,20000)}});
+}
+function load(pre){
+  const o={};
+  try{for(let i=0;i<localStorage.length;i++){const q=localStorage.key(i),k=q.slice(pre.length);if(q.startsWith(pre)&&isDay(k)){const p=clean(JSON.parse(localStorage.getItem(q)));if(p)o[k]=p}}}catch{}
+  return o;
+}
+// days rated before signing in move to the account, but never replace what it already holds
+function adopt(){
+  const old=load(ANON);
+  for(const k in old){
+    const h=day(k),p={};
+    if(old[k].score!=null&&h.score===null)p.score=old[k].score;
+    if(old[k].note?.trim()&&!h.note.trim())p.note=old[k].note;
+    if(Object.keys(p).length){pend[k]={...pend[k],...p};if(!keep(k))continue}
+    try{localStorage.removeItem(ANON+k)}catch{}
+  }
+}
 async function connect(){
-  const slow=setTimeout(()=>say('Can’t reach your saved days yet. New entries are kept in this browser.'),10000);
-  const fail=()=>{clearTimeout(slow);local=true;say(LOCAL())};
-  const away=()=>{clearTimeout(slow);offAcc=true;local=true;say(LOCAL())};
-  const lost=e=>{clearTimeout(slow);ready=false;if(e?.code==='invalid_argument')return fail();say('Connection lost. New entries are kept in this browser until it’s back.');setTimeout(connect,20000)};
+  local=true;account();
+  if(!firebaseConfig){say('Kept in this browser. Google sign-in isn’t set up yet.');return}
   try{
-    let c;for(let i=0;i<60&&!(c=window.claude)?.use;i++)await new Promise(r=>setTimeout(r,250));
-    if(!c?.use)return away();
-    const[db,user]=await Promise.all([c.use('db'),c.use('user')]);
-    let id=null;for(let i=0;db&&user&&i<4&&!(id=await user.id());i++)await new Promise(r=>setTimeout(r,1500));
-    if(!id)return away();
-    col=db.collection('data/users/'+id);
-    if(!club)follow(db,id);
-    col.onSnapshot(s=>{
-      const m={};
-      for(const x of s.docs){const b=x.data();if(!isDay(x.id)||!b)continue;m[x.id]={score:okScore(b.score)?b.score:null,note:typeof b.note==='string'?b.note:''}}
-      server=m;
-      if(!s.metadata.fromCache){
-        clearTimeout(slow);
-        if(!ready){ready=true;say(Object.keys(pend).length?'Saving…':'Changes save by themselves');flush()}
-        else share();
-      }
-      paint();
-    },lost);
-  }catch(e){lost(e)}
+    const[app,a,f]=await Promise.all(['app','auth','firestore'].map(n=>import(`${FB}firebase-${n}.js`)));
+    const x=app.initializeApp(firebaseConfig);firebase={a,f,auth:a.getAuth(x),db:f.getFirestore(x)};
+  }catch{say('Couldn’t reach Google. Entries are kept in this browser; reload to try again.');return}
+  firebase.a.onAuthStateChanged(firebase.auth,u=>{
+    if(me){if(u?.uid!==me.uid)location.reload();return} // signed out or switched: start clean
+    me=u;account();
+    if(!u){say(LOCAL());paint();return}
+    PRE=ANON+u.uid+':';local=false;pend=load(PRE);
+    say('Loading your days…');paint();listen();follow();
+  });
 }
-function start(d){
-  try{
-    const old=JSON.parse(localStorage.getItem(KEY)||'{}'); // edits kept by the previous version
-    for(const k in old)if(isDay(k)&&clean(old[k]))pend[k]=clean(old[k]);
-    for(let i=0;i<localStorage.length;i++){const q=localStorage.key(i),k=q.slice(PRE.length);if(q.startsWith(PRE)&&isDay(k)){const p=clean(JSON.parse(localStorage.getItem(q)));if(p)pend[k]=p}}
-    Object.keys(pend).forEach(keep);localStorage.removeItem(KEY);
-  }catch{}
-  if(d?.sel){sel=d.sel;Y=d.Y;M=d.M;view=d.view;mode=d.mode||'mine';pend={...pend,...d.pend}}
-  paint();connect();
-}
-const hot=window.claude?.hot;
-hot?.snapshot?.(()=>({sel,Y,M,view,mode,pend}));
-hot?.ready?hot.ready(start):start(hot?.data);
+pend=load(ANON);
+paint();connect();
 }
 </script>
 </body>
