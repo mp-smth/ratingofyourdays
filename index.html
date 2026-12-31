@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rate my days</title>
+<meta name="claude:search" content="A personal day-rating calendar and mood diary, similar to a year in pixels. A person picks a day, rates it from 0 to 10, in tenths if they like, and writes a note about how it went. Each rating fills the day with its own colour, on one smooth scale from dark plum through wine red, orange and gold to green, teal and blue. People who join can see the average rating of each day across everyone who joined; notes stay private. Days that have not come yet are locked. It has a warm ivory, clay and serif look. It has month and year views, averages, a count of each rating and note search.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#faf9f5,#262624);--card:light-dark(#fff,#30302e);--ink:light-dark(#141413,#faf9f5);--soft:light-dark(#edeae0,#3b3a37);--mute:light-dark(#65635c,#b3b0a6);--line:light-dark(#dcd8ca,#4a4945);--clay:#bd5834;--mark:light-dark(#bd5834,#e58a69);--serif:'Source Serif 4',Georgia,serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:clamp(12px,2.4vw,32px) max(16px,3vw) 56px}
+h1,h2,h3,p{margin:0}h1,h2{font-family:var(--serif);font-weight:500;letter-spacing:-.01em}h2{font-size:25px;line-height:1.2}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:var(--soft);border-radius:12px;min-height:44px;padding:0 14px;touch-action:manipulation}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid var(--mark);outline-offset:2px}
+[hidden]{display:none!important}
+/* rating colour: --c fill and --i text are set by tint() */
+.fill{background:var(--c,var(--soft));color:var(--i,var(--ink))}
+.dk.fill{box-shadow:inset 0 0 0 1px light-dark(transparent,#7d7a72)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+.brand{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;margin-bottom:clamp(14px,2.4vw,26px);padding-bottom:clamp(14px,2vw,22px);border-bottom:1px solid var(--line)}
+.brand h1{font-size:clamp(38px,6vw,60px);line-height:1;letter-spacing:-.03em;margin-right:auto}
+.brand p{color:var(--mute);margin-top:6px}
+.brand .seg{flex:none}
+#club{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;background:var(--soft);border-radius:16px;padding:12px 16px;margin-bottom:16px}
+#club p{flex:1 1 240px}#join{background:var(--clay);color:#fff}
+@media(max-width:600px){.brand .seg{width:100%}.brand .seg button{flex:1}}
+</style>
+<div class="brand"><div style="margin-right:auto"><h1>Rate my days</h1><p>Give every day a number, a colour and a few words.</p></div>
+<div class="seg" role="group" aria-label="Whose ratings"><button id="mine" aria-pressed="true">My days</button><button id="all" aria-pressed="false">Everyone</button></div></div>
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
+header{margin-bottom:16px}
+.pick{display:flex;gap:4px;margin-right:auto}
+.pick select{appearance:none;field-sizing:content;font:500 clamp(26px,3.2vw,34px)/1.15 var(--serif);letter-spacing:-.02em;color:var(--ink);border:0;border-radius:12px;min-height:48px;padding:0 30px 0 6px;margin-left:-6px;cursor:pointer;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d97757' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E") right 6px center/18px no-repeat}
+.pick select+select{margin-left:0}.pick option{font:16px Inter,sans-serif;background:var(--card);color:var(--ink)}
+.nav{display:flex;gap:6px}.nav button{font-weight:500}
+.arrow{width:44px;padding:0;display:grid;place-items:center}
+.arrow svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.seg{display:flex;background:var(--soft);border-radius:10px}
+.seg [aria-pressed=true]{background:var(--clay);color:#fff}
+@media(max-width:600px){.pick{flex-basis:100%}.nav{flex:1}.nav #today{flex:1}}
+.top{display:grid;gap:20px}
+.wk,.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.wk{color:var(--mute);font-size:14px;text-align:center;margin-bottom:5px}
+.day{position:relative;aspect-ratio:1;min-height:0;padding:0;border-radius:11px;text-align:left;overflow:hidden;transition:background .15s}
+.day .n{position:absolute;top:3px;left:5px;font-size:13px;line-height:1.4}
+.day .v{position:absolute;right:6px;bottom:1px;font:600 20px/1.3 var(--serif)}
+.day .t{display:none}
+.day .dot{position:absolute;top:8px;right:7px;width:6px;height:6px;border-radius:50%;background:currentColor}
+.day.now .n{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;font-weight:600}
+.day[aria-pressed=true]{outline:3px solid var(--mark);outline-offset:1px;z-index:1}
+.day.fut{background:none;border:1px dashed var(--line);color:var(--mute)}
+@media(min-width:600px){.day{aspect-ratio:auto;height:82px}.day .n{top:6px;left:9px;font-size:15px}.day .v{font-size:28px;right:9px;bottom:2px}.wk,.grid{gap:6px}}
+@media(min-width:920px){.top{grid-template-columns:minmax(0,1fr) 372px;gap:28px}.day{height:94px}
+.day .dot{display:none}.day .t{position:absolute;display:block;left:9px;right:9px;top:29px;font-size:13px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+.year{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(160px,45%),1fr));gap:10px}
+.mon{display:flex;flex-direction:column;padding:10px;text-align:left;min-height:0;background:var(--card);border:1px solid var(--line);border-radius:16px}
+.mon b{display:block;font:500 18px/1.3 var(--serif);margin-bottom:6px}
+.mon div{width:100%;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.mon i{aspect-ratio:1;border-radius:3px}.mon i.fut{background:none;border:1px solid var(--line)}
+</style>
+<header>
+  <h2 class="sr" id="title">Calendar</h2>
+  <div class="pick"><select id="pm" aria-label="Month"></select><select id="py" aria-label="Year"></select></div>
+  <div class="nav">
+    <button class="arrow" id="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button id="today">Today</button>
+    <button class="arrow" id="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+  <div class="seg" role="group" aria-label="View"><button id="vm" aria-pressed="true">Month</button><button id="vy" aria-pressed="false">Year</button></div>
+</header>
+<div id="club" hidden><p id="clubt"></p><button id="join"></button></div>
+<div class="top">
+  <section aria-label="Calendar">
+    <div id="month"><div class="wk" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div><div class="grid" id="grid"></div></div>
+    <div class="year" id="year" hidden></div>
+  </section>
+
+  <style>
+  #ed{display:flex;flex-direction:column;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:14px;box-shadow:0 6px 24px #1414130d}
+  .head{border-radius:13px;padding:12px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;transition:background .2s;min-height:84px}
+  .head h2{font-weight:500}.head p{font-size:15px}
+  .head strong{font:500 58px/1 var(--serif);letter-spacing:-.03em}
+  .fine{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:10px;align-items:center}
+  .fine button{padding:0;font-size:22px}
+  #sl{appearance:none;width:100%;height:44px;margin:0;background:none;cursor:pointer;touch-action:pan-y;--th:30px}
+  #sl::-webkit-slider-runnable-track{height:16px;border-radius:8px;background:var(--g)}
+  #sl::-moz-range-track{height:16px;border-radius:8px;background:var(--g)}
+  #sl::-webkit-slider-thumb{appearance:none;width:30px;height:30px;margin-top:-7px;border-radius:50%;background:var(--c,var(--card));border:3px solid #fff;box-shadow:0 0 0 1.5px #141413,0 2px 6px #0005}
+  #sl::-moz-range-thumb{box-sizing:border-box;width:30px;height:30px;border-radius:50%;background:var(--c,var(--card));border:3px solid #fff;box-shadow:0 0 0 1.5px #141413,0 2px 6px #0005}
+  #sl:disabled{opacity:.35;cursor:default}
+  #lock{background:var(--soft);border-radius:12px;padding:12px 14px}
+  .pad{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+  .pad button{height:48px;padding:0;font:600 20px var(--serif)}
+  .pad button[aria-pressed=true]{outline:3px solid var(--mark);outline-offset:2px}
+  .pad #clear{font:500 14px Inter,sans-serif;background:none;border:1px solid var(--line)}
+  #ed label{font-weight:500}
+  textarea{display:block;width:100%;flex:1;min-height:150px;margin-top:6px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font:17px var(--serif);resize:vertical;line-height:1.5}
+  #stat{font-size:14px;color:var(--mute);min-height:21px}
+  #ev{display:flex;align-items:center;gap:10px;font-size:15px}#evc{min-width:42px;height:32px;padding:0 6px;border-radius:9px;display:grid;place-items:center;font:600 17px var(--serif)}
+  .grow{flex:1;display:flex;flex-direction:column}
+  </style>
+  <section id="ed" aria-label="Selected day">
+    <div class="head fill" id="head"><div><h2 id="dname"></h2><p id="dsub"></p></div><strong id="big"></strong></div>
+    <div class="pad" id="pad" role="group" aria-label="Rating from 0 to 10"></div>
+    <div class="fine"><button id="less" aria-label="0.1 lower">−</button><input type="range" id="sl" min="0" max="10" step="0.1" value="5" aria-label="Exact rating"><button id="more" aria-label="0.1 higher">+</button></div>
+    <p id="lock" hidden></p>
+    <div class="grow"><label for="note">How did this day go?</label>
+    <textarea id="note" maxlength="20000" placeholder="What happened, what felt good, what didn’t"></textarea></div>
+    <p id="ev"><span class="fill" id="evc"></span><span id="evt"></span></p>
+    <p id="stat" role="status">Loading your days…</p>
+  </section>
+</div>
+
+<style>
+.low{display:grid;gap:36px;margin-top:40px}
+@media(min-width:920px){.low{grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:56px}}
+.sum{display:flex;gap:32px;margin:12px 0 16px}
+.sum b{display:block;font:500 46px/1.1 var(--serif)}.sum span{color:var(--mute);font-size:15px}
+.bar{display:grid;grid-template-columns:24px minmax(0,1fr) 32px;gap:10px;align-items:center;height:26px}
+.bar b{text-align:right}.bar span{color:var(--mute);text-align:right}
+.bar div{height:18px}.bar i{display:block;height:100%;border-radius:4px;min-width:3px}
+#q{width:100%;height:46px;background:var(--card)!important;margin:12px 0;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.ent{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;width:100%;text-align:left;background:none;padding:10px 0;border-radius:0;border-bottom:1px solid var(--line);align-items:start}
+.ent .fill{height:44px;border-radius:9px;display:grid;place-items:center;font:600 19px var(--serif)}
+.ent small{font-size:14px;color:var(--mute);display:block}
+.ent p{font:17px/1.45 var(--serif);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.none{color:var(--mute);padding:8px 0}
+</style>
+<div class="low">
+  <section><h2 id="stt"></h2><div class="sum"><div><b id="avg"></b><span>average</span></div><div><b id="cnt"></b><span id="cntl"></span></div></div><div id="bars"></div><p class="none">Counted to the nearest whole rating.</p></section>
+  <section><h2 id="nt"></h2><input id="q" type="search" placeholder="Search all notes" aria-label="Search all notes"><div id="list"></div></section>
+</div>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i), KEY='rate-my-days-unsynced';
+const p2=n=>String(n).padStart(2,'0'), iso=(y,m,d)=>`${y}-${p2(m+1)}-${p2(d)}`;
+const now=()=>{const d=new Date();return iso(d.getFullYear(),d.getMonth(),d.getDate())};
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const fmt=(d,o)=>new Intl.DateTimeFormat('en-GB',o).format(d);
+const ymd=s=>{const[y,m,d]=s.split('-').map(Number);return[y,m-1,d]};
+const long=s=>fmt(parse(s),{weekday:'long',day:'numeric',month:'long'});
+const okScore=v=>typeof v==='number'&&v>=0&&v<=10;
+const MINY=1950, MAXY=2100, r1=v=>Math.round(v*10)/10;
+// one colour per whole rating, 0 to 10; anything between is a blend of its two neighbours
+const HUE=['#33203a','#64203f','#97293f','#c93f3a','#e36f35','#eda036','#dcc044','#9dbd4f','#4fa766','#1f8f8c','#2668b0'];
+const RGB=HUE.map(h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)));
+// blend in OKLab, so the steps look even and the in-between colours stay clean
+const lin=v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4, gam=v=>Math.round(255*Math.min(1,Math.max(0,v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055)));
+const toLab=c=>{const[r,g,b]=c.map(lin),l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b),m=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b),s=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b);
+  return[.2104542553*l+.793617785*m-.0040720468*s,1.9779984951*l-2.428592205*m+.4505937099*s,.0259040371*l+.7827717662*m-.808675766*s]};
+const toRgb=([L,a,b])=>{const l=(L+.3963377774*a+.2158037573*b)**3,m=(L-.1055613458*a-.0638541728*b)**3,s=(L-.0894841775*a-1.291485548*b)**3;
+  return[4.0767416621*l-3.3077115913*m+.2309699292*s,-1.2684380046*l+2.6097574011*m-.3413193965*s,-.0041960863*l-.7034186147*m+1.707614701*s].map(gam)};
+const LAB=RGB.map(toLab);
+const shade=s=>{const a=Math.min(9,Math.floor(s)),t=s-a;return t?toRgb(LAB[a].map((v,i)=>v+(LAB[a+1][i]-v)*t)):RGB[a]};
+const lum=c=>c.map(lin).reduce((t,v,i)=>t+v*[.2126,.7152,.0722][i],0);
+const tint=(el,s)=>{
+  if(s===null){el.style.removeProperty('--c');el.style.removeProperty('--i');el.classList.remove('dk');return}
+  const c=shade(s),l=lum(c);el.style.setProperty('--c',`rgb(${c})`);el.style.setProperty('--i',1.05/(l+.05)>=(l+.05)/.056?'#fff':'#141413');el.classList.toggle('dk',l<.04)};
+const clampY=()=>{if(Y<MINY){Y=MINY;M=0}if(Y>MAXY){Y=MAXY;M=11}};
+
+let server={};      // days confirmed by the store: {date:{score,note}}
+let pend={};        // edits not yet stored: {date:{score?,note?}}
+let col=null, ready=false, busy=false, said=false, local=false, timer=0, retry=0;
+let sel=now(), Y=+sel.slice(0,4), M=+sel.slice(5,7)-1, view='month', built='';
+
+const day=k=>({score:null,note:'',...server[k],...pend[k]});
+const dates=()=>[...new Set([...Object.keys(server),...Object.keys(pend)])].filter(k=>{const d=day(k);return d.score!==null||d.note}).sort();
+// every unsynced day has its own key, so two open tabs can't erase each other's edits
+const PRE='rate-my-days:';
+const keep=k=>{try{pend[k]?localStorage.setItem(PRE+k,JSON.stringify(pend[k])):localStorage.removeItem(PRE+k);return true}catch{return false}};
+const clean=p=>{const o={};if(p&&typeof p==='object'){if(p.score===null||okScore(p.score))o.score=p.score;if(typeof p.note==='string')o.note=p.note}return Object.keys(o).length?o:null};
+const isDay=k=>/^\d{4}-\d\d-\d\d$/.test(k);
+const say=t=>$('stat').textContent=t;
+let held=true, offAcc=false;
+const LOCAL=()=>held?offAcc?'Not connected to your Claude account, so entries stay in this browser. Open the page signed in to Claude to sync them.':'Kept in this browser only. This account can’t save to the calendar.':'Not saved. This browser blocks storage, so copy your text before closing.';
+
+/* ---- saving ---- */
+function edit(k,patch,wait){
+  if(k>now())return;
+  pend[k]={...pend[k],...patch};held=keep(k);
+  say(local?LOCAL():ready?'Saving…':held?'Kept in this browser until your calendar connects.':'Not saved yet. Keep this page open.');
+  clearTimeout(timer);timer=setTimeout(flush,wait);
+}
+async function flush(){
+  if(!ready||busy||local)return;
+  busy=true;said=said||Object.keys(pend).length>0;
+  try{
+    let k;
+    while((k=Object.keys(pend)[0])){
+      const sent={...pend[k]}, b={score:null,note:'',...server[k],...sent};
+      if(b.score===null&&!b.note.trim()){await col.doc(k).delete();delete server[k]}
+      else{await col.doc(k).set({score:b.score,note:b.note});server[k]=b}
+      for(const f in sent)if(pend[k]&&pend[k][f]===sent[f])delete pend[k][f];
+      if(pend[k]&&!Object.keys(pend[k]).length)delete pend[k];
+      keep(k);
+    }
+    if(retry||said)say('Saved to your account at '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}));
+    retry=0;said=false;share();
+  }catch(e){
+    if(e?.code==='invalid_argument'||e instanceof TypeError){local=true;say(LOCAL())}
+    else{ // anything else may pass: keep trying, 3 s apart at first and up to a minute
+      say(e?.code==='quota_exceeded'?'Storage is full. This is kept in this browser only.':held?'Connection problem. Your text is kept in this browser and will be sent again.':'Connection problem. Keep this page open.');
+      clearTimeout(timer);timer=setTimeout(flush,Math.min(60000,3000*2**retry++));
+    }
+  }finally{busy=false}
+}
+
+/* ---- everyone's average: scores/<person> holds only {d:{date:score}}, never notes ---- */
+let mode='mine', club=null, uid=null, people={}, avg={}, sharing=false;
+const joined=()=>!!(uid&&people[uid]);
+const scores=()=>{const d={};for(const k in server)if(server[k].score!==null)d[k]=server[k].score;return d};
+const same=(a,b)=>{const x=Object.keys(a);return x.length===Object.keys(b).length&&x.every(k=>a[k]===b[k])};
+async function share(){ // keep my shared scores equal to my saved ones
+  if(sharing||!ready||!club||!joined())return;
+  const d=scores();if(same(d,people[uid]))return;
+  sharing=true;
+  try{await club.doc(uid).set({d});people[uid]=d;tally()}catch{}finally{sharing=false}
+}
+function tally(){
+  const t={},today=now();
+  for(const p in people)for(const k in people[p]){const v=people[p][k];if(!isDay(k)||k>today||!okScore(v))continue;(t[k]??=[0,0])[0]+=v;t[k][1]++}
+  avg={};for(const k in t)avg[k]={score:r1(t[k][0]/t[k][1]),n:t[k][1]};
+}
+const ppl=n=>n===1?'1 person':n+' people';
+const val=k=>mode==='all'?avg[k]?.score??null:day(k).score;
+async function toggleJoin(){
+  const b=$('join');b.disabled=true;
+  try{if(joined()){await club.doc(uid).delete();delete people[uid]}else{const d=scores();await club.doc(uid).set({d});people[uid]=d}tally();clubErr=''}
+  catch(e){clubErr=e?.code==='invalid_argument'?' This account can only look, not join.':' That didn’t go through. Try again.'}
+  b.disabled=false;paint();
+}
+let clubErr='';
+
+/* ---- drawing ---- */
+function build(){
+  const t=now();
+  $('month').hidden=view!=='month';$('year').hidden=view!=='year';
+  $('vm').setAttribute('aria-pressed',view==='month');$('vy').setAttribute('aria-pressed',view==='year');
+  $('pm').hidden=view!=='month';$('pm').value=M;$('py').value=Y;
+  $('title').textContent=view==='month'?fmt(new Date(Y,M,1),{month:'long',year:'numeric'}):Y;
+  $('next').disabled=Y>=MAXY&&(view==='year'||M===11);$('prev').disabled=Y<=MINY&&(view==='year'||M===0);
+  const id=[view,Y,view==='month'?M:'',t].join();
+  if(id===built)return;built=id;
+  const off=m=>(new Date(Y,m,1).getDay()+6)%7, len=m=>new Date(Y,m+1,0).getDate();
+  if(view==='month'){
+    $('grid').innerHTML=Array.from({length:len(M)},(_,i)=>{const k=iso(Y,M,i+1);
+      return `<button class="day fill${k>t?' fut':''}" data-k="${k}" ${i?'':`style="grid-column-start:${off(M)+1}"`}><span class="n">${i+1}</span><span class="t"></span><span class="dot"></span><span class="v"></span></button>`}).join('');
+  }else{
+    $('year').innerHTML=Array.from({length:12},(_,m)=>`<button class="mon" data-m="${m}"><b>${fmt(new Date(Y,m,1),{month:'long'})}</b><div>${Array.from({length:len(m)},(_,i)=>`<i class="fill${iso(Y,m,i+1)>t?' fut':''}" data-k="${iso(Y,m,i+1)}" ${i?'':`style="grid-column-start:${off(m)+1}"`}></i>`).join('')}</div></button>`).join('');
+  }
+}
+function paint(){
+  build();const t=now();
+  if(view==='month')for(const b of $('grid').children){
+    const k=b.dataset.k,a=avg[k],d=mode==='all'?{score:val(k),note:''}:day(k);tint(b,d.score);
+    b.classList.toggle('now',k===t);b.setAttribute('aria-pressed',k===sel);b.tabIndex=k===sel||(!sel.startsWith(iso(Y,M,1).slice(0,7))&&k.endsWith('-01'))?0:-1;
+    b.querySelector('.v').textContent=d.score??'';b.querySelector('.t').textContent=mode==='all'?(a?ppl(a.n):''):d.note.slice(0,80);b.querySelector('.dot').hidden=!d.note.trim();
+    b.setAttribute('aria-label',long(k)+(k>t?', not here yet':d.score===null?', not rated':`, ${d.score} out of 10`)+(d.note.trim()?', has a note':''));
+  }else for(const i of $('year').querySelectorAll('i'))tint(i,val(i.dataset.k));
+  $('mine').setAttribute('aria-pressed',mode==='mine');$('all').setAttribute('aria-pressed',mode==='all');
+  $('club').hidden=mode!=='all';const np=Object.keys(people).length;
+  $('clubt').textContent=(!club?'The shared average needs a signed-in Claude account.':joined()?`You’re in. This calendar averages ${ppl(np)}. Your notes stay private.`:`${np?`This calendar averages ${ppl(np)}.`:'Nobody has joined yet.'} Join to add your ratings. Your notes stay private.`)+clubErr;
+  $('join').hidden=!club||!ready;$('join').textContent=joined()?'Leave':'Join the average';
+  const ea=avg[sel];tint($('evc'),ea?ea.score:null);$('evc').textContent=ea?ea.score:'–';$('evt').textContent=ea?`Everyone’s average, from ${ppl(ea.n)}`:'No shared ratings for this day yet';$('ev').hidden=sel>t;
+  const d=day(sel);
+  tint($('head'),d.score);$('dname').textContent=long(sel);
+  $('dsub').textContent=(sel===t?'Today':sel.slice(0,4))+(sel>t?', not here yet':d.score===null?', not rated yet':'');
+  $('big').textContent=d.score??'';
+  for(const b of $('pad').querySelectorAll('[data-s]'))b.setAttribute('aria-pressed',+b.dataset.s===d.score);
+  const fut=sel>t,away=Math.round((Date.UTC(...ymd(sel))-Date.UTC(...ymd(t)))/864e5);
+  for(const b of $('pad').children)b.disabled=fut;
+  $('clear').disabled=fut||d.score===null;
+  $('less').disabled=fut||d.score===0;$('more').disabled=fut||d.score===10;
+  const sl=$('sl');sl.disabled=fut;tint(sl,d.score);if(+sl.value!==(d.score??5))sl.value=d.score??5;
+  sl.setAttribute('aria-valuetext',d.score===null?'Not rated':d.score+' out of 10');
+  $('note').parentNode.hidden=fut;$('pad').hidden=fut;sl.parentNode.hidden=fut;$('lock').hidden=!fut;
+  $('lock').textContent=fut?`You can rate this day when it comes, ${away===1?'tomorrow':`in ${away.toLocaleString('en')} days`}.`:'';
+  if($('note').value!==d.note)$('note').value=d.note;
+  lower();
+}
+function lower(){
+  const pre=view==='month'?iso(Y,M,1).slice(0,7):String(Y), name=view==='month'?fmt(new Date(Y,M,1),{month:'long'}):String(Y);
+  const all=dates(), mine=all.filter(k=>k.startsWith(pre)), sc=(mode==='all'?Object.keys(avg).filter(k=>k.startsWith(pre)):mine).map(val).filter(s=>s!==null);
+  $('stt').textContent=mode==='all'?'Everyone’s '+name:name+' in ratings';
+  $('avg').textContent=sc.length?(sc.reduce((a,b)=>a+b,0)/sc.length).toFixed(1):'–';
+  $('cnt').textContent=sc.length;$('cntl').textContent=sc.length===1?'day rated':'days rated';
+  const n=Array(11).fill(0);sc.forEach(s=>n[Math.round(s)]++);const mx=Math.max(1,...n);
+  $('bars').innerHTML=n.map((c,s)=>`<div class="bar"><b>${s}</b><div>${c?`<i class="fill${s?'':' dk'}" style="--c:${HUE[s]};width:${c/mx*100}%"></i>`:''}</div><span>${c||''}</span></div>`).reverse().join('');
+  const q=$('q').value.trim().toLowerCase();
+  const hit=(q?all.filter(k=>day(k).note.toLowerCase().includes(q)):mine.filter(k=>day(k).note.trim())).reverse();
+  $('nt').textContent=q?`${hit.length} ${hit.length===1?'note':'notes'} found`:'My notes from '+name;
+  $('list').replaceChildren(...hit.slice(0,100).map(k=>{
+    const d=day(k),b=document.createElement('button');b.className='ent';b.dataset.k=k;
+    b.innerHTML='<span class="fill"></span><span><small></small><p></p></span>';
+    tint(b.firstChild,d.score);b.firstChild.textContent=d.score??'–';
+    b.querySelector('small').textContent=fmt(parse(k),{weekday:'short',day:'numeric',month:'long',year:'numeric'});b.querySelector('p').textContent=d.note;return b}));
+  if(!hit.length){const p=document.createElement('p');p.className='none';p.textContent=q?'No note contains that text.':'No notes here yet. Pick a day and write a few words.';$('list').append(p)}
+}
+
+/* ---- controls ---- */
+function go(k,focus){sel=k;Y=+k.slice(0,4);M=+k.slice(5,7)-1;view='month';paint();if(focus)$('grid').querySelector(`[data-k="${k}"]`)?.focus()}
+function step(n){if(view==='year')Y+=n;else{const d=new Date(Y,M+n,1);Y=d.getFullYear();M=d.getMonth()}clampY();paint()}
+$('pad').innerHTML=Array.from({length:11},(_,s)=>`<button class="fill" data-s="${s}" aria-label="${s} out of 10">${s}</button>`).join('')+'<button id="clear" aria-label="Clear rating">Clear</button>';
+for(const b of $('pad').querySelectorAll('[data-s]'))tint(b,+b.dataset.s);
+$('sl').style.setProperty('--g',`linear-gradient(90deg,${Array.from({length:41},(_,i)=>`rgb(${shade(i/4)}) calc(15px + (100% - 30px)*${i/40})`)})`);
+$('pm').innerHTML=Array.from({length:12},(_,m)=>`<option value="${m}">${fmt(new Date(2026,m,1),{month:'long'})}</option>`).join('');
+$('py').innerHTML=Array.from({length:MAXY-MINY+1},(_,i)=>`<option>${MINY+i}</option>`).join('');
+$('pm').onchange=e=>{M=+e.target.value;paint()};$('py').onchange=e=>{Y=+e.target.value;paint()};
+$('sl').oninput=e=>{edit(sel,{score:r1(+e.target.value)},500);paint()};
+const nudge=n=>{edit(sel,{score:Math.min(10,Math.max(0,r1((day(sel).score??5)+n)))},500);paint()};
+$('less').onclick=()=>nudge(-.1);$('more').onclick=()=>nudge(.1);
+$('pad').onclick=e=>{const b=e.target.closest('button');if(!b)return;edit(sel,{score:b.id==='clear'?null:+b.dataset.s},0);paint()};
+$('grid').onclick=e=>{const b=e.target.closest('.day');if(!b)return;go(b.dataset.k);
+  const r=$('pad').getBoundingClientRect();if(r.bottom>innerHeight)$('ed').scrollIntoView({block:'nearest',behavior:'smooth'})};
+$('grid').onkeydown=e=>{const n={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[e.key],b=e.target.closest('.day');if(!n||!b)return;e.preventDefault();
+  const d=parse(b.dataset.k);d.setDate(d.getDate()+n);const k=iso(d.getFullYear(),d.getMonth(),d.getDate());if(+k.slice(0,4)>=MINY&&+k.slice(0,4)<=MAXY)go(k,true)};
+$('year').onclick=e=>{const b=e.target.closest('.mon');if(!b)return;M=+b.dataset.m;view='month';paint()};
+$('list').onclick=e=>{const b=e.target.closest('.ent');if(!b)return;go(b.dataset.k);scrollTo({top:0,behavior:'smooth'})};
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('today').onclick=()=>go(now());
+$('mine').onclick=()=>{mode='mine';paint()};$('all').onclick=()=>{mode='all';paint()};$('join').onclick=toggleJoin;
+$('vm').onclick=()=>{view='month';paint()};$('vy').onclick=()=>{view='year';paint()};
+$('q').oninput=lower;
+$('note').oninput=e=>{edit(sel,{note:e.target.value},800);paint()};
+$('note').onblur=flush;
+document.addEventListener('visibilitychange',()=>{document.hidden?flush():(paint(),flush())});
+addEventListener('online',flush);addEventListener('pagehide',flush);
+
+// a page left open past midnight unlocks the new day by itself
+let last=now();setInterval(()=>{const t=now();if(t!==last){last=t;paint()}},20000);
+
+/* ---- start ---- */
+function follow(db,id){
+  const c=db.collection('scores');
+  c.onSnapshot(s=>{
+    if(s.metadata.fromCache)return;
+    uid=id;club=c;people={};
+    for(const x of s.docs){const d=x.data()?.d;if(d&&typeof d==='object')people[x.id]={...d}}
+    tally();paint();share();
+  },()=>{club=null;paint()});
+}
+async function connect(){
+  const slow=setTimeout(()=>say('Can’t reach your saved days yet. New entries are kept in this browser.'),10000);
+  const fail=()=>{clearTimeout(slow);local=true;say(LOCAL())};
+  const away=()=>{clearTimeout(slow);offAcc=true;local=true;say(LOCAL())};
+  const lost=e=>{clearTimeout(slow);ready=false;if(e?.code==='invalid_argument')return fail();say('Connection lost. New entries are kept in this browser until it’s back.');setTimeout(connect,20000)};
+  try{
+    let c;for(let i=0;i<60&&!(c=window.claude)?.use;i++)await new Promise(r=>setTimeout(r,250));
+    if(!c?.use)return away();
+    const[db,user]=await Promise.all([c.use('db'),c.use('user')]);
+    let id=null;for(let i=0;db&&user&&i<4&&!(id=await user.id());i++)await new Promise(r=>setTimeout(r,1500));
+    if(!id)return away();
+    col=db.collection('data/users/'+id);
+    if(!club)follow(db,id);
+    col.onSnapshot(s=>{
+      const m={};
+      for(const x of s.docs){const b=x.data();if(!isDay(x.id)||!b)continue;m[x.id]={score:okScore(b.score)?b.score:null,note:typeof b.note==='string'?b.note:''}}
+      server=m;
+      if(!s.metadata.fromCache){
+        clearTimeout(slow);
+        if(!ready){ready=true;say(Object.keys(pend).length?'Saving…':'Changes save by themselves');flush()}
+        else share();
+      }
+      paint();
+    },lost);
+  }catch(e){lost(e)}
+}
+function start(d){
+  try{
+    const old=JSON.parse(localStorage.getItem(KEY)||'{}'); // edits kept by the previous version
+    for(const k in old)if(isDay(k)&&clean(old[k]))pend[k]=clean(old[k]);
+    for(let i=0;i<localStorage.length;i++){const q=localStorage.key(i),k=q.slice(PRE.length);if(q.startsWith(PRE)&&isDay(k)){const p=clean(JSON.parse(localStorage.getItem(q)));if(p)pend[k]=p}}
+    Object.keys(pend).forEach(keep);localStorage.removeItem(KEY);
+  }catch{}
+  if(d?.sel){sel=d.sel;Y=d.Y;M=d.M;view=d.view;mode=d.mode||'mine';pend={...pend,...d.pend}}
+  paint();connect();
+}
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({sel,Y,M,view,mode,pend}));
+hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script>
+</body>
+</html>
